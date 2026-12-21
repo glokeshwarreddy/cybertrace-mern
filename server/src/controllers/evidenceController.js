@@ -33,7 +33,7 @@ export const listEvidence = asyncHandler(async (req, res) => {
   const filter = {};
   const accessibleIds = await getAccessibleIncidentIds(req.user);
   if (accessibleIds !== null) {
-    filter.incident = { $in: accessibleIds };
+    filter.incident = mongoose.trusted({ $in: accessibleIds });
   }
 
   if (incidentId && mongoose.Types.ObjectId.isValid(incidentId)) {

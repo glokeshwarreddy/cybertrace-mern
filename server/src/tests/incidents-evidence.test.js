@@ -186,4 +186,105 @@ describe('Incidents, Evidence Integrity & Audit Logs', () => {
     expect(res.body.data.database).toBe('connected');
     expect(mongoose.connection.readyState).toBe(1);
   });
+
+  it('loads dashboard stats, trends, evidence, audit logs, and reports for an investigator without INVALID_ID errors', async () => {
+    const { agent, csrf } = await registerAgent('Dana Inv', 'dana@example.com');
+
+    // Create two incidents, transition one to Resolved so status $in is exercised
+    const inc1Res = await agent
+      .post('/api/incidents')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        title: 'Phishing triage case',
+        description: 'Investigator dashboard regression test incident one.',
+        category: 'Phishing',
+        severity: 'Critical',
+        affectedSystem: 'mail-gw-01.local',
+      });
+    expect(inc1Res.status).toBe(201);
+    const inc1Id = inc1Res.body.data.incident._id;
+
+    const inc2Res = await agent
+      .post('/api/incidents')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        title: 'Resolved malware alert',
+        description: 'Investigator dashboard regression test incident two.',
+        category: 'Malware',
+        severity: 'Medium',
+        affectedSystem: 'ws-04.local',
+      });
+    expect(inc2Res.status).toBe(201);
+    const inc2Id = inc2Res.body.data.incident._id;
+
+    // Move inc2: Open -> Investigating -> Contained -> Resolved
+    await agent
+      .patch(`/api/incidents/${inc2Id}/status`)
+      .set('X-CSRF-Token', csrf)
+      .send({ status: 'Investigating' })
+      .expect(200);
+    await agent
+      .patch(`/api/incidents/${inc2Id}/status`)
+      .set('X-CSRF-Token', csrf)
+      .send({ status: 'Contained' })
+      .expect(200);
+    await agent
+      .patch(`/api/incidents/${inc2Id}/status`)
+      .set('X-CSRF-Token', csrf)
+      .send({ status: 'Resolved', resolutionSummary: 'Cleaned and verified.' })
+      .expect(200);
+
+    // Upload harmless evidence linked to inc1
+    const uploadRes = await agent
+      .post(`/api/incidents/${inc1Id}/evidence`)
+      .set('X-CSRF-Token', csrf)
+      .field('title', 'Mail header sample')
+      .attach('file', Buffer.from('From: demo@example.invalid\n'), {
+        filename: 'headers.txt',
+        contentType: 'text/plain',
+      });
+    expect(uploadRes.status).toBe(201);
+
+    // Dashboard stats (exercises status $in, evidence incident $in, auditLog $or+$in)
+    const statsRes = await agent.get('/api/dashboard/stats');
+    expect(statsRes.status).toBe(200);
+    expect(statsRes.body.data.summary).toMatchObject({
+      totalIncidents: 2,
+      openIncidents: 1,
+      criticalIncidents: 1,
+      investigatingIncidents: 0,
+      resolvedIncidents: 1,
+      totalEvidence: 1,
+    });
+    expect(statsRes.body.data.recentIncidents).toHaveLength(2);
+    expect(statsRes.body.data.recentActivity.length).toBeGreaterThanOrEqual(4);
+
+    // Dashboard trends
+    const trendsRes = await agent.get('/api/dashboard/trends?days=14');
+    expect(trendsRes.status).toBe(200);
+    expect(trendsRes.body.data.series).toHaveLength(14);
+
+    // Evidence vault list (exercises incident $in)
+    const evListRes = await agent.get('/api/evidence');
+    expect(evListRes.status).toBe(200);
+    expect(evListRes.body.data.items).toHaveLength(1);
+
+    // Audit logs list (exercises $or + incidentId $in)
+    const auditRes = await agent.get('/api/audit-logs');
+    expect(auditRes.status).toBe(200);
+    expect(auditRes.body.data.items.length).toBeGreaterThanOrEqual(4);
+
+    // Reports summary (exercises evidence incident $in + aggregate activityFilter)
+    const reportRes = await agent.get('/api/reports/summary');
+    expect(reportRes.status).toBe(200);
+    expect(reportRes.body.data.totals.activeIncidents).toBe(2);
+    expect(reportRes.body.data.totals.evidenceItems).toBe(1);
+    expect(reportRes.body.data.activitySummary.length).toBeGreaterThanOrEqual(3);
+
+    // CSV export
+    const csvRes = await agent.get('/api/reports/export');
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers['content-type']).toContain('text/csv');
+    expect(csvRes.text).toContain('Phishing triage case');
+  });
 });

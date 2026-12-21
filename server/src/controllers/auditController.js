@@ -12,7 +12,10 @@ export const listAuditLogs = asyncHandler(async (req, res) => {
   if (!isAdmin(req.user)) {
     const accessibleIncidents = await Incident.find(buildIncidentScopeFilter(req.user)).select('_id');
     const accessibleIds = accessibleIncidents.map((i) => i._id);
-    filter.$or = [{ incidentId: { $in: accessibleIds } }, { actor: req.user._id }];
+    filter.$or = [
+      { incidentId: mongoose.trusted({ $in: accessibleIds }) },
+      { actor: req.user._id },
+    ];
   }
 
   if (action && typeof action === 'string') {

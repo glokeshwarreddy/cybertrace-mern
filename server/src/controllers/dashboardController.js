@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { AuditLog } from '../models/AuditLog.js';
 import { Evidence } from '../models/Evidence.js';
 import { Incident } from '../models/Incident.js';
@@ -14,11 +15,16 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
 
   const evidenceFilter = isAdmin(req.user)
     ? {}
-    : { incident: { $in: accessibleIds } };
+    : { incident: mongoose.trusted({ $in: accessibleIds }) };
 
   const activityFilter = isAdmin(req.user)
     ? {}
-    : { $or: [{ incidentId: { $in: accessibleIds } }, { actor: req.user._id }] };
+    : {
+        $or: [
+          { incidentId: mongoose.trusted({ $in: accessibleIds }) },
+          { actor: req.user._id },
+        ],
+      };
 
   const [
     totalIncidents,
@@ -36,7 +42,10 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
     Incident.countDocuments({ ...activeIncidentFilter, status: 'Open' }),
     Incident.countDocuments({ ...activeIncidentFilter, severity: 'Critical' }),
     Incident.countDocuments({ ...activeIncidentFilter, status: 'Investigating' }),
-    Incident.countDocuments({ ...activeIncidentFilter, status: { $in: ['Resolved', 'Closed'] } }),
+    Incident.countDocuments({
+      ...activeIncidentFilter,
+      status: mongoose.trusted({ $in: ['Resolved', 'Closed'] }),
+    }),
     Evidence.countDocuments(evidenceFilter),
     Incident.aggregate([
       { $match: activeIncidentFilter },

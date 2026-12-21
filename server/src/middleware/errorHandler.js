@@ -28,6 +28,13 @@ export const errorHandler = (err, _req, res, _next) => {
       message: e.message,
     }));
   } else if (err.name === 'CastError') {
+    if (!env.isProduction) {
+      console.error('CastError diagnostic:', {
+        path: err.path,
+        kind: err.kind,
+        valueType: typeof err.value,
+      });
+    }
     statusCode = 400;
     code = 'INVALID_ID';
     message = 'Invalid identifier format.';

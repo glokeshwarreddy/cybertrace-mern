@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { AuditLog } from '../models/AuditLog.js';
 import { Evidence } from '../models/Evidence.js';
 import { Incident } from '../models/Incident.js';
@@ -21,7 +22,9 @@ export const getReportSummary = asyncHandler(async (req, res) => {
   const accessibleIncidents = await Incident.find(incidentFilter).select('_id');
   const accessibleIds = accessibleIncidents.map((i) => i._id);
 
-  const evidenceFilter = isAdmin(req.user) ? {} : { incident: { $in: accessibleIds } };
+  const evidenceFilter = isAdmin(req.user)
+    ? {}
+    : { incident: mongoose.trusted({ $in: accessibleIds }) };
   const activityFilter = isAdmin(req.user)
     ? {}
     : { $or: [{ incidentId: { $in: accessibleIds } }, { actor: req.user._id }] };

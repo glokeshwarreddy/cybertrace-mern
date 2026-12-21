@@ -46,14 +46,14 @@ Executed on **2026-12-21** with **Node.js `v26.15.1`** and **npm `11.21.3`**:
 | --- | --- | --- |
 | Backend Lint | `npm run lint --prefix server` | **PASS** (0 errors, 0 warnings) |
 | Frontend Lint | `npm run lint --prefix client` | **PASS** (0 errors, 0 warnings) |
-| Backend Tests | `npm run test --prefix server` | **PASS** — 2 test files, **12/12 tests passed** (after `multer` 2.x upgrade, `10.09s`) |
-| Frontend Tests | `npm run test --prefix client` | **PASS** — 2 test files, **5/5 tests passed** (`5.89s`) |
-| Production Build | `npm run build --prefix client` | **PASS** — built in `8.63s` (`dist/index.html`, `28.58 kB` CSS, `781.39 kB` JS) |
+| Backend Tests | `npm run test --prefix server` | **PASS** — 2 test files, **13/13 tests passed** (incl. `sanitizeFilter` / `INVALID_ID` regression test, `27.13s`) |
+| Frontend Tests | `npm run test --prefix client` | **PASS** — 2 test files, **5/5 tests passed** (`12.22s`) |
+| Production Build | `npm run build --prefix client` | **PASS** — built in `10.14s` (`dist/index.html`, `28.58 kB` CSS, `781.39 kB` JS) |
 | Client Prod Audit | `npm audit --prefix client --omit=dev` | **0 vulnerabilities** |
 | Server Prod Audit | `npm audit --prefix server --omit=dev` | Upgraded `multer` to `2.x`; remaining advisories require breaking major bumps (`mongoose@9`, `zod@4`) |
 
 ### Backend Test Output Summary
-- `src/tests/incidents-evidence.test.js` — 5/5 passed
+- `src/tests/incidents-evidence.test.js` — 6/6 passed (incl. investigator dashboard, trends, evidence, audit logs, reports, and CSV export regression test)
 - `src/tests/auth.test.js` — 7/7 passed
 
 ### Frontend Test Output Summary
