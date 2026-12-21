@@ -110,6 +110,7 @@ export const DashboardPage = () => {
 
   const severityData = (stats?.severityDistribution || []).filter((d) => d.count > 0);
   const statusData = stats?.statusDistribution || [];
+  const hasStatusData = statusData.some((d) => d.count > 0);
 
   return (
     <div className="space-y-6">
@@ -155,12 +156,18 @@ export const DashboardPage = () => {
             <h3 className="text-sm font-semibold text-white">Incident Trend Over Time</h3>
             <p className="text-xs text-slate-400">Daily recorded incidents vs critical severity</p>
           </div>
-          <div className="flex gap-1 rounded-lg border border-slate-800 bg-[#0d1424] p-1">
+          <div
+            className="flex gap-1 rounded-lg border border-slate-800 bg-[#0d1424] p-1"
+            role="group"
+            aria-label="Incident trend date range"
+          >
             {[7, 14, 30].map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => setTrendDays(d)}
+                aria-pressed={trendDays === d}
+                aria-label={`Show incident trend for the last ${d} days`}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                   trendDays === d
                     ? 'bg-cyan-500/20 text-cyan-300'
@@ -244,17 +251,24 @@ export const DashboardPage = () => {
 
         <div className="glass-panel rounded-xl p-5">
           <h3 className="mb-4 text-sm font-semibold text-white">Status Distribution</h3>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={statusData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="name" stroke="#64748b" fontSize={12} />
-                <YAxis allowDecimals={false} stroke="#64748b" fontSize={12} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="count" name="Incidents" fill="#22D3EE" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {!hasStatusData ? (
+            <EmptyState
+              title="No status data yet"
+              description="Log your first incident to populate status analytics."
+            />
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={statusData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="name" stroke="#64748b" fontSize={12} />
+                  <YAxis allowDecimals={false} stroke="#64748b" fontSize={12} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="count" name="Incidents" fill="#22D3EE" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </div>
       </div>
 

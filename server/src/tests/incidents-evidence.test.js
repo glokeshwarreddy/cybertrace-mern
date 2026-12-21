@@ -1,9 +1,13 @@
 import request from 'supertest';
 import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 import app from '../app.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { Evidence } from '../models/Evidence.js';
+import { Incident } from '../models/Incident.js';
+import { User } from '../models/User.js';
 import { getEvidenceBucket } from '../config/gridfs.js';
+import { ACCOUNT_STATUS, ROLES } from '../utils/constants.js';
 import { computeSha256Hex } from '../utils/crypto.js';
 import { clearDatabase, setupTestEnv, teardownTestEnv } from './testSetup.js';
 
@@ -286,5 +290,148 @@ describe('Incidents, Evidence Integrity & Audit Logs', () => {
     expect(csvRes.status).toBe(200);
     expect(csvRes.headers['content-type']).toContain('text/csv');
     expect(csvRes.text).toContain('Phishing triage case');
+  });
+
+  it('validates detectionDate strictly for both date-only strings and ISO timestamps', async () => {
+    const { agent, csrf } = await registerAgent('Date Tester', 'datetest@example.com');
+
+    const basePayload = {
+      title: 'Date validation test incident',
+      description: 'Verifying strict calendar date and ISO-8601 validation.',
+      category: 'Suspicious activity',
+      severity: 'Low',
+      affectedSystem: 'ntp-01.test.local',
+    };
+
+    const validDates = [
+      '2026-12-21',
+      '2024-02-29', // leap year
+      '2026-12-21T14:30:00.000Z',
+      '2026-12-21T20:00:00+05:30',
+    ];
+
+    let createdIncidentId;
+    for (const detectionDate of validDates) {
+      const res = await agent
+        .post('/api/incidents')
+        .set('X-CSRF-Token', csrf)
+        .send({ ...basePayload, detectionDate });
+      expect(res.status, `Expected valid date ${detectionDate}`).toBe(201);
+      createdIncidentId = res.body.data.incident._id;
+    }
+
+    const invalidDates = [
+      '2026-12-21xyz',
+      'not-a-date',
+      '2026-02-30',
+      '2025-02-29', // non-leap year
+      '2026-13-01',
+      '2026-04-31',
+      '2026-02-30T10:00:00.000Z',
+      '2026-12-21T10:00:00', // missing timezone offset
+    ];
+
+    for (const detectionDate of invalidDates) {
+      const res = await agent
+        .post('/api/incidents')
+        .set('X-CSRF-Token', csrf)
+        .send({ ...basePayload, detectionDate });
+      expect(res.status, `Expected invalid date ${detectionDate}`).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    // Verify PATCH update also rejects malformed detectionDate and accepts valid one
+    const badPatch = await agent
+      .patch(`/api/incidents/${createdIncidentId}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ detectionDate: '2026-02-30' });
+    expect(badPatch.status).toBe(400);
+
+    const goodPatch = await agent
+      .patch(`/api/incidents/${createdIncidentId}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ detectionDate: '2026-12-20T09:15:00.000Z' });
+    expect(goodPatch.status).toBe(200);
+  });
+
+  it('allows an authenticated administrator to access incidents belonging to another investigator', async () => {
+    const investigator = await registerAgent('Owner Inv', 'owner@example.com');
+    const createRes = await investigator.agent
+      .post('/api/incidents')
+      .set('X-CSRF-Token', investigator.csrf)
+      .send({
+        title: 'Investigator-owned incident',
+        description: 'Created by an investigator to verify administrator visibility.',
+        category: 'Network attack',
+        severity: 'High',
+        affectedSystem: 'fw-edge-01.local',
+      });
+    expect(createRes.status).toBe(201);
+    const incidentId = createRes.body.data.incident._id;
+
+    // Create administrator directly in test DB (no public admin registration)
+    await User.create({
+      name: 'Security Admin',
+      email: 'secadmin@example.com',
+      passwordHash: await bcrypt.hash('AdminPass123', 10),
+      role: ROLES.ADMIN,
+      status: ACCOUNT_STATUS.ACTIVE,
+    });
+
+    const adminAgent = request.agent(app);
+    const loginRes = await adminAgent.post('/api/auth/login').send({
+      email: 'secadmin@example.com',
+      password: 'AdminPass123',
+    });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.data.user.role).toBe(ROLES.ADMIN);
+
+    const detailRes = await adminAgent.get(`/api/incidents/${incidentId}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.incident._id).toBe(incidentId);
+
+    const listRes = await adminAgent.get('/api/incidents');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data.items.some((item) => item._id === incidentId)).toBe(true);
+  });
+
+  it('rejects direct Investigating -> Closed status transition and leaves stored status unchanged', async () => {
+    const { agent, csrf } = await registerAgent('Workflow Inv', 'workflow@example.com');
+    const createRes = await agent
+      .post('/api/incidents')
+      .set('X-CSRF-Token', csrf)
+      .send({
+        title: 'Status guard regression test',
+        description: 'Ensuring Investigating cannot jump straight to Closed.',
+        category: 'Phishing',
+        severity: 'Medium',
+        affectedSystem: 'mail-relay-01.local',
+      });
+    expect(createRes.status).toBe(201);
+    const incidentId = createRes.body.data.incident._id;
+
+    // Transition Open -> Investigating
+    const toInvestigating = await agent
+      .patch(`/api/incidents/${incidentId}/status`)
+      .set('X-CSRF-Token', csrf)
+      .send({ status: 'Investigating' });
+    expect(toInvestigating.status).toBe(200);
+    expect(toInvestigating.body.data.incident.status).toBe('Investigating');
+
+    // Attempt invalid transition Investigating -> Closed
+    const invalidClose = await agent
+      .patch(`/api/incidents/${incidentId}/status`)
+      .set('X-CSRF-Token', csrf)
+      .send({ status: 'Closed' });
+    expect(invalidClose.status).toBe(400);
+    expect(invalidClose.body.error.code).toBe('INVALID_STATUS_TRANSITION');
+
+    // Confirm stored status in database and via API remains Investigating
+    const stored = await Incident.findById(incidentId);
+    expect(stored.status).toBe('Investigating');
+
+    const getRes = await agent.get(`/api/incidents/${incidentId}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.data.incident.status).toBe('Investigating');
   });
 });
