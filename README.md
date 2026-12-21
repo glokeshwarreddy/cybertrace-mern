@@ -189,3 +189,17 @@ The Frigga Cloud assessment requires genuine usage of the **Code0** VS Code exte
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## Application Screenshots
+
+### Dashboard
+![Dashboard](docs/screenshots/01-dashboard.png)
+
+### Incident Details
+![Incident Details](docs/screenshots/02-incident-details.png)
+
+### Evidence Integrity Verification
+![Evidence Verification](docs/screenshots/03-evidence-verification.png)
+
+### Chain of Custody
+![Chain of Custody](docs/screenshots/04-chain-of-custody.png)
