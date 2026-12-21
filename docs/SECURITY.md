@@ -15,3 +15,12 @@
 | CSV Export Safety | Leading `=`, `+`, `-`, `@`, tab, or CR characters are prefixed with `'` to prevent spreadsheet formula injection. |
 | Safe Error Handling | Production responses suppress internal stack traces and raw driver errors. |
 | Append-Only Logs | No update/delete endpoints for `AuditLog` or `InvestigationNote`; Mongoose pre-hooks block `updateOne`, `findOneAndUpdate`, `deleteOne`, and `findOneAndDelete`. |
+
+## Dependency Vulnerability Review (2026-12-21)
+
+- **Frontend production dependencies (`client`):** `0 vulnerabilities` reported by `npm audit --omit=dev`.
+- **Backend upload library (`multer`):** Upgraded from `1.4.5-lts.2` (deprecated, impacted by known CVEs) to `2.x` (`multer@latest`). All 12 backend integration tests passed after the upgrade.
+- **Remaining backend advisories (breaking major bumps deferred for MVP stability):**
+  - `mongoose@8` → `9` (transitive `mongodb` driver advisories; CyberTrace does not use OIDC callback auth and connects via a configured URI).
+  - `zod@3` → `4` (memory exhaustion advisory on oversized constrained collections; CyberTrace limits JSON bodies to `1mb` and bounds string lengths).
+  - Track these upgrades in a dedicated branch with full regression testing before production deployment.

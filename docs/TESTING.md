@@ -40,4 +40,25 @@ npm run build
 
 ## Verified Results
 
-_Update this section with actual command output once Node.js runtime is installed and `npm run lint && npm run test && npm run build` have been executed._
+Executed on **2026-12-21** with **Node.js `v26.15.1`** and **npm `11.21.3`**:
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Backend Lint | `npm run lint --prefix server` | **PASS** (0 errors, 0 warnings) |
+| Frontend Lint | `npm run lint --prefix client` | **PASS** (0 errors, 0 warnings) |
+| Backend Tests | `npm run test --prefix server` | **PASS** — 2 test files, **12/12 tests passed** (after `multer` 2.x upgrade, `10.09s`) |
+| Frontend Tests | `npm run test --prefix client` | **PASS** — 2 test files, **5/5 tests passed** (`5.89s`) |
+| Production Build | `npm run build --prefix client` | **PASS** — built in `8.63s` (`dist/index.html`, `28.58 kB` CSS, `781.39 kB` JS) |
+| Client Prod Audit | `npm audit --prefix client --omit=dev` | **0 vulnerabilities** |
+| Server Prod Audit | `npm audit --prefix server --omit=dev` | Upgraded `multer` to `2.x`; remaining advisories require breaking major bumps (`mongoose@9`, `zod@4`) |
+
+### Backend Test Output Summary
+- `src/tests/incidents-evidence.test.js` — 5/5 passed
+- `src/tests/auth.test.js` — 7/7 passed
+
+### Frontend Test Output Summary
+- `src/tests/routingAndComponents.test.jsx` — 3/3 passed
+- `src/tests/authPages.test.jsx` — 2/2 passed
+
+### Note on Chunk Size Warning
+Vite reports a non-fatal chunk size warning (`> 500 kB`) on the main JS bundle due to Recharts; code-splitting with dynamic imports is a recommended future optimization.

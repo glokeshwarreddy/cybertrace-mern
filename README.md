@@ -154,11 +154,13 @@ npm run dev
 ## Scripts
 
 ```bash
-npm run lint     # Run ESLint on server and client
-npm run test     # Run Vitest backend (Supertest + in-memory MongoDB) & frontend tests
-npm run build    # Build production React bundle into client/dist
+npm run lint     # Run ESLint on server and client (PASS: 0 errors)
+npm run test     # Run Vitest backend (12/12 PASS) & frontend (5/5 PASS) tests
+npm run build    # Build production React bundle into client/dist (PASS)
 npm run format   # Format code with Prettier
 ```
+
+> Verified locally on 2026-12-21 with Node.js `v26.15.1` and npm `11.21.3`. See [docs/TESTING.md](docs/TESTING.md) for full details.
 
 ---
 
